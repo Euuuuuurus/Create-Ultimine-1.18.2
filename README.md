@@ -130,20 +130,19 @@ local-maven/
 ```
 
 > `tools/run-gradle.ps1` 只是本机（DSH 沙箱）的包装脚本，固定了 JDK 17 路径
-> （`tools/jdk17/jdk-17.0.8+7`）与工作区内的 Gradle 缓存目录（`.gradle-home`），并附加了下一节所述的
+> （系统安装的 Microsoft OpenJDK 17）与工作区内的 Gradle 缓存目录（`.gradle-home`），并附加了下一节所述的
 > 沙箱 workaround。**普通机器不需要它**：把 JDK 17 设为 `JAVA_HOME` 后直接运行
 > `gradlew.bat build`，并把 `gradle.properties` 里的 `org.gradle.user.home` 一行删掉即可。
 
 ### 本机（DSH 沙箱）环境 workaround
 
-`tools/run-gradle.ps1` 与 `gradle.properties` 里做了四件**仅限本沙箱**的处理，普通机器上都不需要：
+`tools/run-gradle.ps1` 与 `gradle.properties` 里做了以下几件**仅限本沙箱**的处理（第 1 条已移除），普通机器上都不需要：
 
-1. **`JAVA_TOOL_OPTIONS=--patch-module=jdk.zipfs=<补丁目录>`**：本沙箱中 `Files.isWritable()` 恒为
-   `false`（Windows AccessCheck 探针被环境拦截），导致 JDK 的 `jdk.zipfs` 把所有 zip 按只读打开，
-   ForgeGradle 5.1 的 AccessTransformer 步骤必然崩溃（`ReadOnlyFileSystemException`）。
-   补丁由 `tools/PatchZipfs.java` 生成：把 `ZipFileSystem` 构造器里的 `iload 5` 改成 `iconst_1`
-   （2 字节，栈形状与字节长度都不变，因此 StackMapTable 仍然有效），使 `readOnly` 恒为 `false`。
-   **普通机器请删除 `tools/run-gradle.ps1` 里的 `JAVA_TOOL_OPTIONS` 行。**
+1. ~~`JAVA_TOOL_OPTIONS=--patch-module=jdk.zipfs=<补丁目录>`~~（2026-12-20 已移除）：补丁目录
+   `tools/zipfs-patch` 已不存在，脚本不再注入该参数；JDK 也已改用系统安装的 Microsoft OpenJDK 17
+   （`C:\Program Files\Microsoft\jdk-17.0.20.101-hotspot`），工作区内的 `tools/jdk17`（17.0.8）已删除。
+   若沙箱环境中再遇到 `ReadOnlyFileSystemException`，仍可用 `tools/PatchZipfs.java` 重建补丁
+   （把 `ZipFileSystem` 构造器里的 `iload 5` 改成 `iconst_1`）后重新启用。
 2. **`-Dnet.minecraftforge.gradle.check.certs=false`**：本沙箱的 Windows Schannel TLS 栈无法校验
    `maven.minecraftforge.net` 的证书，ForgeGradle 在 apply 插件阶段就会
    `Failed to validate certificate for host 'https://maven.minecraftforge.net/'` 而中断。
